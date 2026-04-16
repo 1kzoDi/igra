@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HACK_ROGUE</title>
+<style>
+    :root {
+        --bg-color: #0a0a0a;
+        --wall-color: #1a1a2e;
+        --floor-color: #16213e;
+        --text-color: #00ff41;
+        --player-color: #00bfff;
+        --enemy-color: #ff4444;
+        --item-color: #ffd700;
+        --panel-bg: #0d0d0d;
+        --border: 1px solid var(--text-color);
+    }
+    
+    body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        font-family: 'Courier New', Courier, monospace;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    #game-container {
+        display: flex;
+        border: var(--border);
+        box-shadow: 0 0 10px var(--text-color);
+        width: 1000px;
+        height: 600px;
+        position: relative;
+    }
+
+    #canvas-container {
+        flex: 1;
+        border-right: var(--border);
+        background-color: var(--bg-color);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        position: relative;
+    }
+
+    canvas {
+        image-rendering: pixelated;
+    }
+
+    #ui-panel {
+        width: 300px;
+        background-color: var(--panel-bg);
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        overflow-y: auto;
+    }
+
+    .ui-section {
+        border-bottom: 1px dashed var(--text-color);
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+    }
+
+    .ui-section h3 {
+        margin: 0 0 5px 0;
+        font-size: 14px;
+        text-transform: uppercase;
+    }
+
+    .bar {
+        width: 100%;
+        height: 15px;
+        background-color: #333;
+        margin-top: 2px;
+        position: relative;
+    }
+
+    .bar-inner {
+        height: 100%;
+        background-color: var(--text-color);
+    }
+
+    .bar-text {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 12px;
+        color: #fff;
+        line-height: 15px;
+    }
+
+    #log-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        font-size: 12px;
+        flex: 1;
+        overflow-y: hidden;
+        display: flex;
+        flex-direction: column-reverse; /* Newest at bottom */
+    }
+
+    #log-list li {
+        margin-bottom: 2px;
+    }
+
+    .glitch {
+        animation: glitch-anim 1s infinite alternate;
+    }
+
+    @keyframes glitch-anim {
+        0% { text-shadow: 1px 1px 0 rgba(255,0,0,0.5), -1px -1px 0 rgba(0,255,255,0.5); }
+        100% { text-shadow: -1px -1px 0 rgba(255,0,0,0.5), 1px 1px 0 rgba(0,255,255,0.5); }
+    }
+
+    /* Overlays */
+    #overlay, #screen-container {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--bg-color);
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+
+    #screen-container.hidden {
+        display: none;
+    }
+
+    .ascii-art {
+        white-space: pre;
+        font-size: 14px;
+        margin-bottom: 20px;
+    }
+
+    .btn {
+        background: none;
+        color: var(--text-color);
+        border: var(--border);
+        padding: 10px 20px;
+        cursor: pointer;
+        font-family: inherit;
+        text-transform: uppercase;
+        margin: 5px;
+        transition: all 0.2s;
+    }
+
+    .btn:hover, .btn.selected {
+        background: var(--text-color);
+        color: var(--bg-color);
+    }
+
+    .red-text { color: var(--enemy-color); text-shadow: 0 0 5px var(--enemy-color); }
+    .green-text { color: var(--text-color); text-shadow: 0 0 5px var(--text-color); }
+
+</style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="screen-container">
+        <!-- Screens populated by JS -->
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="game-map" width="672" height="576"></canvas>
+    </div>
+    
+    <div id="ui-panel">
+        <div class="ui-section">
+            <h3>> HACKER.EXE</h3>
+            <div id="ui-class">CLASS: ???</div>
+            <div id="ui-server">SERVER: 01/10</div>
+        </div>
+        
+        <div class="ui-section">
+            HP: <div class="bar"><div class="bar-inner" id="ui-hp-bar" style="width: 100%; background-color: var(--enemy-color);"></div><div class="bar-text" id="ui-hp-text">100/100</div></div>
+            XP: <div class="bar"><div class="bar-inner" id="ui-xp-bar" style="width: 0%;"></div><div class="bar-text" id="ui-xp-text">0/50</div></div>
+            LVL: <span id="ui-lvl">1</span>
+        </div>
+
+        <div class="ui-section">
+            ATK: <span id="ui-atk">0</span><br>
+            DEF: <span id="ui-def">0</span><br>
+            SPD: <span id="ui-spd">0</span>
+        </div>
+
+        <div class="ui-section">
+            <h3>[EQUIPPED]</h3>
+            <div>⚔ <span id="ui-wpn">None</span></div>
+            <div>🛡 <span id="ui-arm">None</span></div>
+        </div>
+
+        <div class="ui-section" style="flex:1; display:flex; flex-direction:column;">
+            <h3>[INVENTORY]</h3>
+            <div id="ui-inventory" style="margin-bottom: 10px;">
+                <!-- Inv slots -->
+            </div>
+            <h3>> LOG:</h3>
+            <ul id="log-list">
+                <!-- Logs -->
+            </ul>
+        </div>
+        
+        <div style="font-size:10px; color:#666;">[WASD] Move/Atk [F] Skill [P] Pick [I] Use Inv [>] Descend</div>
+    </div>
+</div>
+
+<script>
+// --- AUDIO ENGINE ---
+class AudioEngine {
+    constructor() {
+        this.ctx = null;
+    }
+    init() {
+        if(!this.ctx) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+    playTone(freq, type, duration, vol=0.1) {
+        if(!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    }
+    playMove() { this.playTone(400, 'square', 0.05, 0.05); }
+    playAttack() { this.playTone(150, 'sawtooth', 0.1, 0.1); }
+    playHit() { this.playTone(100, 'sawtooth', 0.15, 0.1); }
+    playError() { this.playTone(80, 'sawtooth', 0.4, 0.2); }
+    playLevelUp() { 
+        this.playTone(440, 'square', 0.1, 0.1); 
+        setTimeout(()=>this.playTone(554, 'square', 0.1, 0.1), 100);
+        setTimeout(()=>this.playTone(659, 'square', 0.2, 0.1), 200);
+    }
+    playPickup() { this.playTone(800, 'sine', 0.1, 0.05); }
+}
+
+const audio = new AudioEngine();
+
+// --- CONSTANTS ---
+const TILE_SIZE = 24; // 24x24 px tiles
+const MAP_W = 40; // 40 tiles wide = 960px ? Wait, canvas is 672 => 672/24 = 28
+const MAP_H = 24; // 576/24 = 24
+const FOV_RADIUS = 5;
+
+const CHARS = {
+    PLAYER: '@',
+    WALL: '▓',
+    FLOOR: '░',
+    DOOR: '║',
+    STAIRS: '▼',
+    CHEST: '■',
+    ENEMY_BUG: 'b',
+    ENEMY_WORM: 'w',
+    ENEMY_TROJAN: 'T',
+    ENEMY_RANSOM: 'R',
+    ENEMY_BOSS: 'Ω'
+};
+
+const COLORS = {
+    PLAYER: '#00bfff',
+    WALL: '#1a1a2e',
+    FLOOR: '#16213e',
+    CHEST: '#ffd700',
+    STAIRS: '#00ff41',
+    ENEMY: '#ff4444',
+    ITEM: '#ffd700'
+};
+
+// --- CLASSES ---
+class Entity {
+    constructor(x, y, char, color, name, hp, atk, def, spd) {
+        this.x = x;
+        this.y = y;
+        this.char = char;
+        this.color = color;
+        this.name = name;
+        this.max_hp = hp;
+        this.hp = hp;
+        this.atk = atk;
+        this.def = def;
+        this.spd = spd;
+    }
+    takeDamage(amt) {
+        this.hp -= amt;
+        if(this.hp < 0) this.hp = 0;
+    }
+}
+
+class Player extends Entity {
+    constructor(x, y, pClass) {
+        super(x, y, CHARS.PLAYER, COLORS.PLAYER, "Hacker", 0, 0, 0, 0);
+        this.pClass = pClass;
+        this.level = 1;
+        this.xp = 0;
+        this.maxXp = 50;
+        this.inventory = [];
+        this.equippedWeapon = null;
+        this.equippedArmor = null;
+        this.streak = 0; // for ML Engineer
+        this.ransomBlocked = 0;
+        this.cooldown = 0;
+        
+        if (pClass === "Backend Dev") {
+            this.max_hp = 30; this.hp = 30; this.atk = 8; this.def = 5; this.spd = 8;
+        } else if (pClass === "ML Engineer") {
+            this.max_hp = 20; this.hp = 20; this.atk = 12; this.def = 2; this.spd = 10;
+        } else if (pClass === "Pentester") {
+            this.max_hp = 15; this.hp = 15; this.atk = 10; this.def = 3; this.spd = 15;
+        }
+    }
+    
+    gainXp(amt) {
+        this.xp += amt;
+        game.log(`Gained ${amt} XP`);
+        if (this.xp >= this.maxXp) {
+            this.levelUp();
+        }
+    }
+    
+    levelUp() {
+        this.level++;
+        this.xp -= this.maxXp;
+        this.maxXp = Math.floor(this.maxXp * 1.5);
+        this.max_hp += 5;
+        this.hp = this.max_hp;
+        this.atk += 2;
+        this.def += 1;
+        this.spd += 1;
+        audio.playLevelUp();
+        game.log(`LEVEL UP — COMMIT PUSHED`, '#ffd700');
+    }
+
+    useAbility() {
+        if(this.cooldown > 0) {
+            game.log(`Ability cooling down (${this.cooldown} turns)`);
+            return false;
+        }
+        
+        let used = false;
+        if (this.pClass === "Backend Dev") {
+            // Sudo Kill: kill an adjacent enemy instantly
+            const adj = game.getAdjacentEnemies(this.x, this.y);
+            if(adj.length > 0) {
+                adj[0].hp = 0;
+                game.log(`SUDO KILL on ${adj[0].name}!`);
+                used = true;
+            } else {
+                game.log("No targets adjacent for Sudo Kill.");
+            }
+        } else if (this.pClass === "ML Engineer") {
+            // Neural Overload: next attack is based on streak. We can buff ATK.
+            this.streak += 5; // pseudo buff
+            game.log(`Neural Overload! Attack buffed temporarily.`);
+            used = true;
+        } else if (this.pClass === "Pentester") {
+            // Zero-Day: next hit is 3x AND skip enemy. Handled in attack logic.
+            this.zeroDayActive = true;
+            game.log(`Zero-Day Exploit primed!`);
+            used = true;
+        }
+
+        if(used) this.cooldown = 10;
+        return used;
+    }
+}
+
+class Enemy extends Entity {
+    constructor(x, y, type) {
+        let n, c, color, hp, atk, def, spd;
+        color = COLORS.ENEMY;
+        if(type==='BUG') { n='[BUG]'; c=CHARS.ENEMY_BUG; hp=10; atk=4; def=1; spd=5; }
+        else if(type==='WORM') { n='[WORM]'; c=CHARS.ENEMY_WORM; hp=15; atk=6; def=2; spd=12; }
+        else if(type==='TROJAN') { n='[TROJAN]'; c=CHARS.ENEMY_TROJAN; hp=25; atk=8; def=4; spd=8; }
+        else if(type==='RANSOMWARE') { n='[RANSOMWARE]'; c=CHARS.ENEMY_RANSOM; hp=30; atk=12; def=5; spd=7; }
+        else if(type==='ROOT') { n='[ROOT_VIRUS]'; c=CHARS.ENEMY_BOSS; hp=100; atk=20; def=10; spd=10; }
+        super(x, y, c, color, n, hp, atk, def, spd);
+        this.type = type;
+        this.state = 'patrol'; 
+    }
+}
+
+const ITEMS = {
+    WEAPONS: [
+        {name: "USB Rubber Ducky", type: "weapon", atk: 2, spd: +5},
+        {name: "SQL Injection", type: "weapon", atk: 6, spd: 0},
+        {name: "DDoS Script", type: "weapon", atk: 4, aoe: true},
+        {name: "Kernel Exploit", type: "weapon", atk: 12, ignoreDef: true}
+    ],
+    ARMOR: [
+        {name: "Firewall v1", type: "armor", def: 3},
+        {name: "VPN Shield", type: "armor", def: 6, stealth: true},
+        {name: "Quantum Encryption", type: "armor", def: 12}
+    ],
+    CONSUMABLES: [
+        {name: "health.exe", type: "consumable", eff: "heal", val: 15},
+        {name: "overclock.bat", type: "consumable", eff: "buff_atk", val: 5},
+        {name: "patch.zip", type: "consumable", eff: "cure"},
+        {name: "sudo_reboot.sh", type: "consumable", eff: "teleport"}
+    ]
+};
+
+// --- MAP GENERATION (BSP) ---
+class Rect {
+    constructor(x,y,w,h) { this.x=x; this.y=y; this.w=w; this.h=h; }
+    center() { return {x: Math.floor(this.x+this.w/2), y: Math.floor(this.y+this.h/2)} }
+}
+
+class ServerMap {
+    constructor(w, h) {
+        this.w = w; this.h = h;
+        this.tiles = []; // 0=wall, 1=floor, 2=door, 3=chest, 4=stairs
+        this.rooms = [];
+    }
+    
+    generate() {
+        // Fill walls
+        for(let j=0; j<this.h; j++) {
+            this.tiles[j] = [];
+            for(let i=0; i<this.w; i++) this.tiles[j][i] = 0;
+        }
+
+        let root = new Rect(1,1,this.w-2,this.h-2);
+        this.rooms = [];
+        this.splitRect(root, 4);
+
+        // draw rooms
+        for(let r of this.rooms) {
+            for(let j=r.y; j<r.y+r.h; j++){
+                for(let i=r.x; i<r.x+r.w; i++){
+                    this.tiles[j][i] = 1;
+                }
+            }
+        }
+        
+        // corridors
+        for(let i=0; i<this.rooms.length-1; i++) {
+            let p1 = this.rooms[i].center();
+            let p2 = this.rooms[i+1].center();
+            this.carveCorridor(p1.x, p1.y, p2.x, p2.y);
+        }
+    }
+
+    splitRect(rect, iter) {
+        if(iter<=0 || rect.w < 8 || rect.h < 8) {
+            // make a room in here
+            let rw = Math.max(4, Math.floor(Math.random()*(rect.w-2)));
+            let rh = Math.max(4, Math.floor(Math.random()*(rect.h-2)));
+            let rx = rect.x + Math.floor(Math.random()*(rect.w-rw));
+            let ry = rect.y + Math.floor(Math.random()*(rect.h-rh));
+            this.rooms.push(new Rect(rx,ry,rw,rh));
+            return;
+        }
+        // split horiz or vert
+        let splitH = Math.random()>0.5;
+        if(rect.w > rect.h * 1.5) splitH = false;
+        else if(rect.h > rect.w * 1.5) splitH = true;
+
+        if(splitH) {
+            let splitPos = rect.y + 3 + Math.floor(Math.random()*(rect.h-6));
+            this.splitRect(new Rect(rect.x, rect.y, rect.w, splitPos-rect.y), iter-1);
+            this.splitRect(new Rect(rect.x, splitPos, rect.w, rect.y+rect.h-splitPos), iter-1);
+        } else {
+            let splitPos = rect.x + 3 + Math.floor(Math.random()*(rect.w-6));
+            this.splitRect(new Rect(rect.x, rect.y, splitPos-rect.x, rect.h), iter-1);
+            this.splitRect(new Rect(splitPos, rect.y, rect.x+rect.w-splitPos, rect.h), iter-1);
+        }
+    }
+
+    carveCorridor(x1,y1,x2,y2) {
+        let x = x1, y = y1;
+        while(x !== x2) {
+            this.tiles[y][x] = 1;
+            x += Math.sign(x2 - x);
+        }
+        while(y !== y2) {
+            this.tiles[y][x] = 1;
+            y += Math.sign(y2 - y);
+        }
+    }
+}
+
+// --- GAME LOGIC ---
+const STATE_BOOT = 0;
+const STATE_CLASS = 1;
+const STATE_PLAY = 2;
+const STATE_OVER = 3;
+const STATE_WIN = 4;
+
+class Game {
+    constructor() {
+        this.ctx = document.getElementById('game-map').getContext('2d');
+        this.mapData = null;
+        this.player = null;
+        this.enemies = [];
+        this.items = []; // {x, y, itemDef}
+        this.serverFloor = 1;
+        this.state = STATE_BOOT;
+        this.logs = [];
+        this.fov = [];
+        
+        // Setup screens
+        this.showBootScreen();
+        window.addEventListener('keydown', (e) => this.handleInput(e));
+    }
+
+    log(msg, clr="var(--text-color)") {
+        this.logs.unshift({m: msg, c: clr});
+        if(this.logs.length > 8) this.logs.pop();
+        this.updateUI();
+    }
+
+    showBootScreen() {
+        this.state = STATE_BOOT;
+        const c = document.getElementById('screen-container');
+        c.className = '';
+        c.innerHTML = `
+            <div class="ascii-art green-text glitch">
+  ██████╗ ██████╗  ██████╗ ████████╗
+  ██╔══██╗██╔══██╗██╔═══██╗╚══██╔══╝
+  ██████╔╝██████╔╝██║   ██║   ██║   
+  ██╔══██╗██╔══██╗██║   ██║   ██║   
+  ██████╔╝██║  ██║╚██████╔╝   ██║   
+  ╚═════╝ ╚═╝  ╚═╝ ╚═════╝    ╚═╝   
+> INITIALIZING HACK_ROGUE v1.0...
+> ESTABLISHING SECURE CONNECTION...
+            </div>
+            <button class="btn" onclick="game.showClassSelect()">[ CONNECT TO SYSTEM ]</button>
+        `;
+    }
+
+    showClassSelect() {
+        this.state = STATE_CLASS;
+        audio.init();
+        audio.playMove();
+        const c = document.getElementById('screen-container');
+        c.className = '';
+        c.innerHTML = `
+            <div class="green-text" style="font-size:18px; margin-bottom: 20px;">> SELECT YOUR CLASS</div>
+            <button class="btn" onclick="game.startGame('Backend Dev')">1. Backend Dev (Tank/Sudo Kill)</button><br>
+            <button class="btn" onclick="game.startGame('ML Engineer')">2. ML Engineer (Ramp DMG/Focus)</button><br>
+            <button class="btn" onclick="game.startGame('Pentester')">3. Pentester (Crit/Dodge/Exploit)</button>
+        `;
+    }
+
+    startGame(cls) {
+        audio.playMove(); // AudioContext user interaction check
+        this.state = STATE_PLAY;
+        document.getElementById('screen-container').className = 'hidden';
+        this.serverFloor = 1;
+        this.player = new Player(0, 0, cls);
+        this.logs = [];
+        this.log(`Welcome to ANTHROPIC CORP.`);
+        this.generateFloor();
+        this.computeFOV();
+        this.render();
+        this.updateUI();
+    }
+
+    generateFloor() {
+        const mw = 28; const mh = 24;
+        this.mapData = new ServerMap(mw, mh);
+        this.mapData.generate();
+
+        this.enemies = [];
+        this.items = [];
+        
+        let rooms = this.mapData.rooms;
+        let pRoom = rooms[0].center();
+        this.player.x = pRoom.x;
+        this.player.y = pRoom.y;
+
+        // Place stairs in last room
+        let sRoom = rooms[rooms.length-1].center();
+        this.mapData.tiles[sRoom.y][sRoom.x] = 4; // stairs
+
+        // Place boss if floor 10
+        if(this.serverFloor === 10) {
+            this.enemies.push(new Enemy(sRoom.x-1, sRoom.y-1, 'ROOT'));
+        }
+
+        for(let i=1; i<rooms.length-1; i++) {
+            let r = rooms[i];
+            let rx = r.x + Math.floor(Math.random()*r.w);
+            let ry = r.y + Math.floor(Math.random()*r.h);
+            
+            // Random enemy based on floor
+            if(Math.random() > 0.3 && this.serverFloor < 10) {
+                let eType = 'BUG';
+                if(this.serverFloor > 2) eType = (Math.random()>0.5)?'WORM':'BUG';
+                if(this.serverFloor > 4) eType = (Math.random()>0.5)?'TROJAN':'WORM';
+                if(this.serverFloor > 6) eType = (Math.random()>0.5)?'RANSOMWARE':'TROJAN';
+                this.enemies.push(new Enemy(rx, ry, eType));
+            }
+
+            // Random item
+            if(Math.random() > 0.6) {
+                let ix = r.x + Math.floor(Math.random()*r.w);
+                let iy = r.y + Math.floor(Math.random()*r.h);
+                if(this.mapData.tiles[iy][ix] === 1) {
+                    let cat = Math.random();
+                    let arr = ITEMS.CONSUMABLES;
+                    if(cat > 0.8) arr = ITEMS.WEAPONS;
+                    else if(cat > 0.6) arr = ITEMS.ARMOR;
+                    let itm = arr[Math.floor(Math.random()*arr.length)];
+                    this.items.push({x:ix, y:iy, item:itm});
+                }
+            }
+        }
+    }
+
+    computeFOV() {
+        this.fov = [];
+        for(let j=0; j<this.mapData.h; j++) {
+            this.fov[j] = [];
+            for(let i=0; i<this.mapData.w; i++) {
+                let dx = this.player.x - i;
+                let dy = this.player.y - j;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                this.fov[j][i] = dist <= FOV_RADIUS;
+                // Add simple raycast logic for walls blocking if we want...
+                // (Keeping it simple radius for now due to constraints)
+            }
+        }
+    }
+
+    handleInput(e) {
+        if(this.state !== STATE_PLAY) return;
+
+        let dx = 0, dy = 0;
+        let acted = false;
+        if(e.key === 'w' || e.key === 'ArrowUp') dy = -1;
+        if(e.key === 's' || e.key === 'ArrowDown') dy = 1;
+        if(e.key === 'a' || e.key === 'ArrowLeft') dx = -1;
+        if(e.key === 'd' || e.key === 'ArrowRight') dx = 1;
+
+        if(dx !== 0 || dy !== 0) {
+            this.movePlayer(dx, dy);
+            acted = true;
+        }
+
+        if(e.key === 'p') {
+            this.pickItem();
+            acted = true;
+        }
+
+        if(e.key === '>') {
+            if(this.mapData.tiles[this.player.y][this.player.x] === 4) { // stairs
+                if(this.serverFloor >= 10) {
+                    // Won game
+                    this.state = STATE_WIN;
+                    this.showWinScreen();
+                } else {
+                    this.serverFloor++;
+                    this.log(`> ENTERED SERVER ${this.serverFloor}/10`, COLORS.STAIRS);
+                    this.generateFloor();
+                    this.computeFOV();
+                    this.render();
+                    this.updateUI();
+                }
+            }
+            return;
+        }
+        
+        if(e.key === 'f') {
+            if(this.player.useAbility()) acted = true;
+        }
+
+        // Inventory numbers 1-9
+        if(e.key >= '1' && e.key <= '9') {
+            let idx = parseInt(e.key) - 1;
+            this.useItem(idx);
+            acted = true; // wait, using item takes a turn
+        }
+
+        if(acted) {
+            this.tick();
+        }
+    }
+
+    movePlayer(dx, dy) {
+        let nx = this.player.x + dx;
+        let ny = this.player.y + dy;
+
+        if(nx<0||nx>=this.mapData.w||ny<0||ny>=this.mapData.h) return;
+        if(this.mapData.tiles[ny][nx] === 0) return; // wall
+
+        // Check enemy
+        let tgt = this.getEnemyAt(nx, ny);
+        if(tgt) {
+            this.attack(this.player, tgt);
+            return;
+        }
+
+        this.player.x = nx;
+        this.player.y = ny;
+        audio.playMove();
+        this.computeFOV();
+    }
+
+    getEnemyAt(x, y) {
+        return this.enemies.find(e => e.x === x && e.y === y && e.hp > 0);
+    }
+    getAdjacentEnemies(x,y) {
+        return this.enemies.filter(e => e.hp>0 && Math.abs(e.x-x)<=1 && Math.abs(e.y-y)<=1);
+    }
+
+    attack(attacker, defender) {
+        let atk = attacker.atk;
+        if(attacker === this.player) {
+            if(this.player.equippedWeapon) atk += this.player.equippedWeapon.atk;
+            if(this.player.pClass === "ML Engineer") atk += this.player.streak;
+            if(this.player.zeroDayActive) { atk *= 3; this.player.zeroDayActive = false; defender.skipTurns = 2;}
+            
+            // Crit 20%
+            if(this.player.pClass === "Pentester" && Math.random()<0.2) {
+                atk = Math.floor(atk * 2.5);
+                this.log(`CRITICAL HIT!`, COLORS.CHEST);
+            }
+        }
+        let def = defender.def;
+        if(defender === this.player) {
+            if(this.player.equippedArmor) def += this.player.equippedArmor.def;
+            if(this.player.pClass === "Backend Dev" && Math.random()<0.15) {
+                this.log(`[DEFLECT] Damage blocked!`, COLORS.PLAYER);
+                return;
+            }
+        }
+        
+        // RNG 0.85-1.15
+        atk = atk * (0.85 + Math.random()*0.3);
+        let dmg = Math.floor(atk - def);
+        if(dmg < 1) dmg = 1;
+
+        defender.takeDamage(dmg);
+        audio.playHit();
+        
+        if(attacker === this.player) {
+            this.log(`> You dealt ${dmg} to ${defender.name}`);
+            if(defender.hp <= 0) {
+                this.log(`> Killed ${defender.name}`);
+                if(this.player.pClass === "ML Engineer") this.player.streak += 2;
+                this.player.gainXp(10);
+            }
+        } else {
+            this.log(`> ${attacker.name} hit for ${dmg} DMG.`);
+            if(attacker.type === 'RANSOMWARE' && Math.random()<0.3) {
+                this.player.ransomBlocked = 3;
+                this.log(`[!] INVENTORY ENCRYPTED!`, '#ff0000');
+            }
+        }
+    }
+
+    pickItem() {
+        let ix = -1;
+        for(let i=0; i<this.items.length; i++){
+            if(this.items[i].x === this.player.x && this.items[i].y === this.player.y) {
+                ix = i; break;
+            }
+        }
+        if(ix !== -1) {
+            let itm = this.items[ix].item;
+            if(this.player.inventory.length < 10) {
+                this.player.inventory.push(itm);
+                this.items.splice(ix, 1);
+                this.log(`Picked up ${itm.name}`);
+                audio.playPickup();
+            } else {
+                this.log(`Inventory full!`);
+                audio.playError();
+            }
+        }
+    }
+
+    useItem(idx) {
+        if(this.player.ransomBlocked > 0) {
+            this.log("Cannot use: INVENTORY ENCRYPTED.");
+            audio.playError();
+            return;
+        }
+        if(idx < 0 || idx >= this.player.inventory.length) return;
+        let itm = this.player.inventory[idx];
+        
+        if(itm.type === 'weapon') {
+            this.player.equippedWeapon = itm;
+            this.log(`Equipped ${itm.name}`);
+        } else if(itm.type === 'armor') {
+            this.player.equippedArmor = itm;
+            this.log(`Equipped ${itm.name}`);
+        } else if(itm.type === 'consumable') {
+            if(itm.eff === 'heal') {
+                this.player.hp = Math.min(this.player.max_hp, this.player.hp + itm.val);
+                this.log(`Healed ${itm.val} HP.`);
+            } else if(itm.eff === 'cure') {
+                this.player.ransomBlocked = 0;
+                this.log(`Debuffs removed.`);
+            } else if(itm.eff === 'teleport') {
+                // simple leap
+                let rx = Math.floor(Math.random()*this.mapData.w);
+                let ry = Math.floor(Math.random()*this.mapData.h);
+                if(this.mapData.tiles[ry][rx] !== 0) {
+                   this.player.x = rx; this.player.y = ry;
+                   this.log("Teleported!");
+                }
+            }
+            this.player.inventory.splice(idx, 1);
+        }
+        audio.playPickup();
+    }
+
+    tick() {
+        if(this.player.cooldown > 0) this.player.cooldown--;
+        if(this.player.ransomBlocked > 0) this.player.ransomBlocked--;
+        // Ennemies turn
+        for(let e of this.enemies) {
+            if(e.hp <= 0) continue;
+            if(e.skipTurns > 0) { e.skipTurns--; continue; }
+            
+            let dist = Math.abs(e.x - this.player.x) + Math.abs(e.y - this.player.y);
+            let invis = this.player.equippedArmor && this.player.equippedArmor.stealth;
+            let aggroDist = invis ? 2 : 5;
+
+            if(dist <= aggroDist) {
+                // Move towards or attack
+                if(dist === 1) {
+                    this.attack(e, this.player);
+                } else {
+                    let dx = Math.sign(this.player.x - e.x);
+                    let dy = Math.sign(this.player.y - e.y);
+                    // simple pathing (greedy)
+                    if(this.mapData.tiles[e.y][e.x+dx] !== 0 && !this.getEnemyAt(e.x+dx, e.y)) e.x += dx;
+                    else if(this.mapData.tiles[e.y+dy][e.x] !== 0 && !this.getEnemyAt(e.x, e.y+dy)) e.y += dy;
+                }
+            } else {
+                // random wander
+                if(Math.random() < 0.3) {
+                    let dir = [[0,1],[0,-1],[1,0],[-1,0]][Math.floor(Math.random()*4)];
+                    if(this.mapData.tiles[e.y+dir[1]][e.x+dir[0]] !== 0) {
+                        e.x += dir[0];
+                        e.y += dir[1];
+                    }
+                }
+            }
+        }
+
+        // Clean dead
+        this.enemies = this.enemies.filter(e => e.hp > 0);
+
+        // Check death
+        if(this.player.hp <= 0) {
+            this.showGameOver();
+        } else {
+            this.render();
+            this.updateUI();
+        }
+    }
+
+    render() {
+        this.ctx.fillStyle = '#111'; // clear
+        this.ctx.fillRect(0, 0, this.ctx.canvas.width, this.ctx.canvas.height);
+
+        this.ctx.font = '20px Courier New';
+        this.ctx.textBaseline = 'top';
+
+        // Draw Map
+        for(let j=0; j<this.mapData.h; j++) {
+            for(let i=0; i<this.mapData.w; i++) {
+                if(!this.fov[j][i]) continue; // Encrypted zone
+                
+                let px = i * TILE_SIZE;
+                let py = j * TILE_SIZE;
+                let t = this.mapData.tiles[j][i];
+                if(t === 0) { // Wall
+                    this.ctx.fillStyle = COLORS.WALL;
+                    this.ctx.fillText(CHARS.WALL, px, py);
+                } else if(t === 1) {
+                    this.ctx.fillStyle = COLORS.FLOOR;
+                    this.ctx.fillText(CHARS.FLOOR, px, py);
+                } else if(t === 4) {
+                    this.ctx.fillStyle = COLORS.STAIRS;
+                    this.ctx.fillText(CHARS.STAIRS, px, py);
+                }
+            }
+        }
+
+        // Items
+        for(let it of this.items) {
+            if(this.fov[it.y][it.x]) {
+                this.ctx.fillStyle = COLORS.ITEM;
+                this.ctx.fillText('$', it.x*TILE_SIZE, it.y*TILE_SIZE);
+            }
+        }
+
+        // Enemies
+        for(let e of this.enemies) {
+            if(this.fov[e.y][e.x]) {
+                this.ctx.fillStyle = e.color;
+                this.ctx.fillText(e.char, e.x*TILE_SIZE, e.y*TILE_SIZE);
+            }
+        }
+
+        // Player
+        this.ctx.fillStyle = this.player.color;
+        this.ctx.fillText(this.player.char, this.player.x*TILE_SIZE, this.player.y*TILE_SIZE);
+    }
+
+    updateUI() {
+        document.getElementById('ui-class').innerText = `CLASS: ${this.player.pClass}`;
+        document.getElementById('ui-server').innerText = `SERVER: ${this.serverFloor}/10`;
+        
+        let hpPct = Math.max(0, (this.player.hp / this.player.max_hp) * 100);
+        document.getElementById('ui-hp-bar').style.width = hpPct + '%';
+        document.getElementById('ui-hp-text').innerText = `${this.player.hp}/${this.player.max_hp}`;
+
+        let xpPct = Math.max(0, (this.player.xp / this.player.maxXp) * 100);
+        document.getElementById('ui-xp-bar').style.width = xpPct + '%';
+        document.getElementById('ui-xp-text').innerText = `${this.player.xp}/${this.player.maxXp}`;
+        
+        document.getElementById('ui-lvl').innerText = this.player.level;
+        document.getElementById('ui-atk').innerText = this.player.atk + (this.player.equippedWeapon ? " (+"+this.player.equippedWeapon.atk+")" : "");
+        document.getElementById('ui-def').innerText = this.player.def + (this.player.equippedArmor ? " (+"+this.player.equippedArmor.def+")" : "");
+        document.getElementById('ui-spd').innerText = this.player.spd;
+
+        document.getElementById('ui-wpn').innerText = this.player.equippedWeapon ? this.player.equippedWeapon.name : "None";
+        document.getElementById('ui-arm').innerText = this.player.equippedArmor ? this.player.equippedArmor.name : "None";
+
+        let invHTML = "";
+        for(let i=0; i<10; i++) {
+            if(i < this.player.inventory.length) {
+                invHTML += `<div>${i+1}. ${this.player.inventory[i].name}</div>`;
+            } else {
+                invHTML += `<div style="color:#333">${i+1}. [EMPTY]</div>`;
+            }
+        }
+        if(this.player.ransomBlocked > 0) invHTML = `<div class="red-text glitch">ENCRYPTED FOR ${this.player.ransomBlocked} TURNS</div>`;
+        document.getElementById('ui-inventory').innerHTML = invHTML;
+
+        let logHTML = "";
+        for(let l of this.logs) {
+            logHTML += `<li style="color:${l.c}">${l.m}</li>`;
+        }
+        document.getElementById('log-list').innerHTML = logHTML;
+    }
+
+    showGameOver() {
+        this.state = STATE_OVER;
+        audio.playError();
+        const c = document.getElementById('screen-container');
+        c.className = '';
+        c.innerHTML = `
+            <div class="ascii-art red-text glitch">
+  ██████╗ ██╗███████╗ ██████╗
+  ██╔══██╗██║██╔════╝██╔════╝
+  ██║  ██║██║█████╗  ██║
+  ██║  ██║██║██╔══╝  ██║
+  ██████╔╝██║███████╗╚██████╗
+  ╚═════╝ ╚═╝╚══════╝ ╚═════╝
+            </div>
+            <h2>CONNECTION LOST</h2>
+            <p>Died on Server ${this.serverFloor}/10 at Level ${this.player.level}</p>
+            <button class="btn red-text" onclick="game.showBootScreen()">[ RECONNECT ]</button>
+        `;
+    }
+
+    showWinScreen() {
+        this.state = STATE_WIN;
+        const c = document.getElementById('screen-container');
+        c.className = '';
+        c.innerHTML = `
+            <div class="ascii-art green-text">
+   █████╗  ██████╗ ██████╗ ███████╗███████╗███████╗
+  ██╔══██╗██╔════╝██╔════╝ ██╔════╝██╔════╝██╔════╝
+  ███████║██║     ██║      █████╗  ███████╗███████╗
+  ██╔══██║██║     ██║      ██╔══╝  ╚════██║╚════██║
+  ██║  ██║╚██████╗╚██████╗███████╗███████║███████║
+  ╚═╝  ╚═╝ ╚═════╝ ╚═════╝╚══════╝╚══════╝╚══════╝
+            </div>
+            <h2>ACCESS GRANTED</h2>
+            <p>You have reached the CORE and purged the virus.</p>
+            <button class="btn green-text" onclick="game.showBootScreen()">[ RELOAD SYSTEM ]</button>
+        `;
+    }
+}
+
+const game = new Game();
+
+</script>
+</body>
+</html>
